@@ -45,19 +45,19 @@ def parse_args():
     parser = argparse.ArgumentParser(description="Xception Training")
 
     # training settings
-    parser.add_argument("--batch_size", type=int, default=32, help="Batch size for training")
+    parser.add_argument("--batch-size", type=int, default=32, help="Batch size for training")
     parser.add_argument("--epochs", type=int, default=100, help="Number of training epochs")
     parser.add_argument("--lr", type=float, default=1e-4, help="Learning rate")
     parser.add_argument("--dataset", type=str, default="imagenette2-320", help="Dataset name")
     parser.add_argument("--device", type=str, default="cuda", help="Device to use for training")
-    parser.add_argument("--use_amp", action="store_true", help="Use automatic mixed precision for training")
-    parser.add_argument("--early_stop_patience", type=int, default=30, help="Patience for early stopping")
-    parser.add_argument("--early_stop_min_delta", type=float, default=0.001, help="Minimum change to qualify as improvement for early stopping")
-    parser.add_argument("--early_stop_warmup_epochs", type=int, default=30, help="Number of warmup epochs before early stopping starts checking")
+    parser.add_argument("--use-amp", action="store_true", help="Use automatic mixed precision for training")
+    parser.add_argument("--early-stop-patience", type=int, default=30, help="Patience for early stopping")
+    parser.add_argument("--early-stop-min-delta", type=float, default=0.001, help="Minimum change to qualify as improvement for early stopping")
+    parser.add_argument("--early-stop-warmup-epochs", type=int, default=30, help="Number of warmup epochs before early stopping starts checking")
 
     # model setting
     parser.add_argument("--model", type=str, default=None, help="Model path")
-    parser.add_argument("--model_v", type=str, required=True, help="Model version (1, 2, 3, 4, resv1, resv2)")
+    parser.add_argument("--model-v", type=str, required=True, help="Model version (1, 2, 3, 4, resv1, resv2)")
 
     # logging settings
     parser.add_argument('--dir', type=str, default='./', help='Directory for the project')
@@ -68,6 +68,7 @@ def parse_args():
     parser.add_argument('--no-robocopy', action='store_true', help='Use robocopy to copy the dataset')
     parser.add_argument("--loader-workers", type=int, default=6)
     parser.add_argument("--loader-prefetch-factor", type=int, default=2)
+    parser.add_argument("--loader-warmup", action="store_true", help="Warmup the data loader")
 
     return parser.parse_args()
 
@@ -118,7 +119,7 @@ def main():
     no_robocopy = args.no_robocopy
     loader_workers = args.loader_workers
     loader_prefetch_factor = args.loader_prefetch_factor
-
+    loader_warmup = args.loader_warmup
     # モデルの作成
     model = build_model(model_name, archtecture, class_num).to(device)
 
@@ -157,6 +158,14 @@ def main():
         prefetch_factor=loader_prefetch_factor
     )
 
+    if loader_warmup:
+        print("Warming up data loaders...")
+        for _ in tqdm(train_loader, desc="Warming up train loader"):
+            pass
+
+        for _ in tqdm(val_loader, desc="Warming up val loader"):
+            pass
+
     # lrの更新関数を定義
     def scheduler_step(epoch_metrics: EpochMetrics):
         scheduler.step()
@@ -192,6 +201,8 @@ def main():
         device=device, 
         log_dir=os.path.join(dir, project, result), 
         use_amp=use_amp, 
+        use_device_prefetch=True, 
+        device_prefetch_size=4
     )
 
     train_loop_instance.set_loss_fn(loss_fn)
